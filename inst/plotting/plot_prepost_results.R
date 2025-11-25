@@ -11,7 +11,9 @@ source("plot_common.R")
 
 # Specifics
 sim_date <- "20250115_111042"
-sim_folder <- "/home/bing/Desktop/UNC-CH/projects/controlOrdTS_all/resources/simulations/"
+# sim_folder <- "/home/bing/Desktop/UNC-CH/projects/controlOrdTS_all/resources/simulations/"
+# Switched computers to Mac, so we need to update the path
+sim_folder <- "/Users/bingcai/Desktop/UNC-CH/Projects/controlOrdTS-main/resources/simulations/"
 
 # Extract data
 bringmann_2_prepost_out <- extract_sim_results(paste0(sim_folder, sim_date),
@@ -30,7 +32,7 @@ bringmann_2_prepost_out$main %>%
   filter(ord_cls == "ordinf" & num_timepts == 1000 & ordascont == FALSE) %>%
   pull(true_post_minus_pre_trace_gramian) %>%
   hist(breaks = 20, main = "Histogram of True Differences",
-       xlab = latex2exp::TeX("$tr(\\Phi_{\\ pre}) \\ - \\ \\ tr(\\Phi_{ \\ post})$"))
+       xlab = latex2exp::TeX("$tr(\\Phi_{\\ post}) \\ - \\ \\ tr(\\Phi_{ \\ pre})$"))
 
 # Create plot (trace gramian)
 plot_boxplots("post_minus_pre_trace_gramian_rel_bias", bringmann_2_prepost_out, log_y = TRUE) +

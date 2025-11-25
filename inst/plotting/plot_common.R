@@ -156,7 +156,7 @@ plot_boxplots <- function(column, data_to_plot, log_y = FALSE, ordascont_val = F
   use_ylim <- FALSE
   if (column == "post_minus_pre_trace_gramian_rel_bias") {
     stopifnot(log_y)
-    ylabel <- latex2exp::TeX("$Log \\ [tr(\\Phi_{\\ pre}) \\ - \\ \\ tr(\\Phi_{ \\ post})]_{relbias} $")
+    ylabel <- latex2exp::TeX("$Log \\ [tr(\\Phi_{\\ post}) \\ - \\ \\ tr(\\Phi_{ \\ pre})]_{relbias} $")
   } else if (column == "diff_prepost_gramian_sp_rank_corr") {
     ylabel <- latex2exp::TeX("$[\\rho_{\\ pre, post}]_{true} \\ - \\ [\\rho_{\\ pre, post}]_{est}$")
   } else {
