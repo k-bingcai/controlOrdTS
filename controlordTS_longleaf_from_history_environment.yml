@@ -1,0 +1,21 @@
+name: controlOrdTS
+channels:
+  - defaults
+dependencies:
+  - r-base=4.3.3
+  - r-data.table
+  - r-dplyr
+  - r-ggplot2
+  - r-igraph
+  - r-lavaan
+  - r-mass
+  - r-matrix
+  - r-mgcv
+  - r-qgraph
+  - r-tidyr
+  - r-devtools
+  - r-argparse
+  - r-rjson
+  - r::r-mvtnorm
+  - conda-forge::r-extradistr
+prefix: /nas/longleaf/home/bingcai/anaconda3/envs/controlOrdTS
