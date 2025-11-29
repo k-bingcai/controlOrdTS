@@ -99,7 +99,8 @@ for (id in uniq_ids) {
   #      Determined, Hostile, Inspired, Ashamed, Upset)
 
   # Check stationarity
-  if (nrow(id_ts) >= 30) {
+  num_timepts_nonNA <- sum(rowSums(!is.na(id_ts)) > 0)
+  if (num_timepts_nonNA >= 30) {
     id_stat <- check_person_stationary(id_ts)
   } else {
     id_stat <- NA
