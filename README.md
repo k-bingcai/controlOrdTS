@@ -156,11 +156,11 @@ inst/
 │   ├── run_step2_fit_models_prepost.sh         # Fits models to data
 │   ├── run_step3_extract_results_prepost.sh    # Extracts results
 │   ├── R
-│   │   ├── step-1c-create-data-prepost.R                # Main helper code to generate data
-│   │   ├── step-2-fit-models.R                 # Main helper code to fit models
+│   │   ├── step-1c-create-data-prepost.R               # Main helper code to generate data
+│   │   ├── step-2-fit-models.R                         # Main helper code to fit models
 │   │   ├── step-3-extract-results-prepost.R            # Main helper code to extract results
-│   │   ├── step-1c-create-data-prepost-SLURM.R          # Creates SLURM file for HPC
-│   │   ├── step-2-fit-models-SLURM.R           # Creates SLURM file for HPC
+│   │   ├── step-1c-create-data-prepost-SLURM.R         # Creates SLURM file for HPC
+│   │   ├── step-2-fit-models-SLURM.R                   # Creates SLURM file for HPC
 │   │   ├── step-3-extract-results-prepost-SLURM.R      # Creates SLURM file for HPC
 ```
 Step-1c builds off files generated from Step-1 in study 2.  
