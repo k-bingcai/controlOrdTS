@@ -69,6 +69,7 @@ compute_pernode_data <- function(lav_fitobj, true_Phi,
     }
 
     est_Phi <- lav_fitobj$VAR_est$Phi
+    if (is.null(est_Phi) || !is.matrix(est_Phi)) return(NULL)
     n       <- dim(true_Phi)[1]
 
     # True gramian and centrality (both from true Phi; fixed per model)
