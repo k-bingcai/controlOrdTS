@@ -38,6 +38,7 @@ collate_pernode_timelen <- function(fitted_list, true_Phi,
     list_of_results <- mapply(function(i, x) {
         # Extract results
         tmp             <- compute_pernode_data(x, true_Phi, centrality_type)
+        if (is.null(tmp)) return(NULL)
 
         # Append time length to the output of each list
         tmp$num_timepts <- tail(strsplit(i, split = "==")[[1]], 1)
