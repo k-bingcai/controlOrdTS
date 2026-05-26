@@ -8,7 +8,8 @@ create_sim_obj(
   phi.func,
   phi.func.args = list(),
   num.ord.max = 7,
-  obj_label = NULL
+  obj_label = NULL,
+  skewed_thres = FALSE
 )
 }
 \arguments{

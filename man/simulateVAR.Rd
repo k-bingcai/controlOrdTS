@@ -34,7 +34,8 @@ Should add a check that indicates if the given Phi and Psi results in standardiz
   num.ord.max = 7,
   burn.in = 1000,
   max.tries = 100,
-  fixed_params = TRUE
+  fixed_params = TRUE,
+  skewed_thres = FALSE
 )}\if{html}{\out{</div>}}
 }
 
