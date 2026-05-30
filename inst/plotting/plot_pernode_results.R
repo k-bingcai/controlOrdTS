@@ -14,18 +14,21 @@ convert_ord_label <- Vectorize(convert_ord_label)
 #'
 extract_pernode_sim_results <- function(sim_dir,
                                         skeleton,
-                                        include_ordascont = TRUE) {
+                                        include_ordascont  = TRUE,
+                                        ord_cls_filter     = c("ord3", "ord5", "ord7", "ordinf"),
+                                        num_timepts_filter = NULL,
+                                        centrality_filter  = NULL) {
 
   # Specify ord classes
-  ord_cls <- c("ord3", "ord5", "ord7", "ordinf")
+  ord_cls <- ord_cls_filter
 
   # Check if dierctories exist
   skeleton_dir <- paste(sim_dir, "models", skeleton, sep = "/")
   stopifnot(file.exists(skeleton_dir))
 
   # Initialize main df
-  main_df <- NULL
-  miss_df <- NULL
+  main_list <- list()
+  miss_df   <- NULL
 
   # Additional loop if we include ordascont
   if (include_ordascont) {
@@ -61,12 +64,26 @@ extract_pernode_sim_results <- function(sim_dir,
           next
         }
 
-        # Filter out missing fits
-        res_i_cls_RDS <- Filter(function(x) !is.null(x), res_i_cls_RDS_raw)
-        res_i_cls_miss <- data.frame(mod_i = mod_i,
-                                     ord_cls = cls,
-                                     num_miss = length(res_i_cls_RDS_raw) - length(res_i_cls_RDS),
+        # Filter out missing fits; compute miss count before timepts filter
+        res_i_cls_RDS  <- Filter(function(x) !is.null(x), res_i_cls_RDS_raw)
+        res_i_cls_miss <- data.frame(mod_i     = mod_i,
+                                     ord_cls   = cls,
+                                     num_miss  = length(res_i_cls_RDS_raw) - length(res_i_cls_RDS),
                                      num_total = length(res_i_cls_RDS_raw))
+
+        # Filter rows to requested num_timepts early to reduce memory
+        if (!is.null(num_timepts_filter)) {
+          res_i_cls_RDS <- lapply(res_i_cls_RDS, function(x) {
+            x[as.integer(x$num_timepts) == num_timepts_filter, , drop = FALSE]
+          })
+        }
+
+        # Filter rows to requested centrality type(s) early to reduce memory
+        if (!is.null(centrality_filter)) {
+          res_i_cls_RDS <- lapply(res_i_cls_RDS, function(x) {
+            x[x$centrality_type %in% centrality_filter, , drop = FALSE]
+          })
+        }
 
         # Append each MC rep to main dataframe (mod_i, ord_cls)
         for (k in seq_along(res_i_cls_RDS)) {
@@ -84,7 +101,7 @@ extract_pernode_sim_results <- function(sim_dir,
 
           tmp$mod_i   <- mod_i
           tmp$ord_cls <- cls
-          main_df <- rbind(main_df, tmp)
+          main_list[[length(main_list) + 1]] <- tmp
         }
         miss_df <- rbind(miss_df, res_i_cls_miss)
 
@@ -95,7 +112,7 @@ extract_pernode_sim_results <- function(sim_dir,
   }
 
   # Return
-  return(list(main = main_df,
+  return(list(main = do.call(rbind, main_list),
               miss = miss_df,
               skeleton = skeleton))
 
@@ -111,25 +128,30 @@ extract_pernode_sim_results <- function(sim_dir,
 #'               summarized as mean + 95% CI across MC reps
 #'
 compute_pernode_correlations <- function(pernode_data,
-                                         centrality_type = c("betweenness", "closeness")) {
+                                         centrality_type = c("betweenness", "closeness"),
+                                         ord_cls_val     = "ord5") {
 
     centrality_type <- match.arg(centrality_type)
-    df <- pernode_data$main %>% filter(centrality_type == !!centrality_type)
+    df <- pernode_data$main %>%
+        filter(centrality_type == !!centrality_type, ord_cls == !!ord_cls_val)
+
+    if (length(unique(df$num_timepts)) > 1)
+        stop("Multiple num_timepts values found; filter to a single timepoint before calling.")
 
     # True correlation: true params are fixed per model, so no MC variability.
     # Use first MC rep to get unique (mod_i, node, true_gramian, true_centrality).
     true_corr_df <- df %>%
         filter(mc_rep == min(mc_rep)) %>%
-        group_by(num_timepts, ord_cls, ordascont, node) %>%
+        group_by(ordascont, node) %>%
         summarize(true_corr = cor(true_gramian, true_centrality, method = "spearman"),
                   .groups = "drop")
 
     # Estimated correlation: varies across MC reps — use all reps for CIs
     est_corr_df <- df %>%
-        group_by(mc_rep, num_timepts, ord_cls, ordascont, node) %>%
+        group_by(mc_rep, ordascont, node) %>%
         summarize(est_corr = cor(est_gramian, true_centrality, method = "spearman"),
                   .groups = "drop") %>%
-        group_by(num_timepts, ord_cls, ordascont, node) %>%
+        group_by(ordascont, node) %>%
         summarize(est_corr_mean = mean(est_corr, na.rm = TRUE),
                   est_corr_se   = sd(est_corr, na.rm = TRUE) / sqrt(sum(!is.na(est_corr))),
                   est_corr_lo   = est_corr_mean - 1.96 * est_corr_se,
@@ -154,7 +176,7 @@ compute_pernode_max_freq <- function(pernode_data) {
     # Get unique degree values per node (fixed across all models/reps for a given skeleton)
     first_mod    <- df$mod_i[1]
     uniq_degrees <- df %>%
-        filter(mc_rep == min(mc_rep), mod_i == first_mod) %>%
+        filter(mc_rep == min(mc_rep), mod_i == first_mod, ordascont == first(ordascont)) %>%
         arrange(node) %>%
         pull(true_centrality)
     node_order        <- order(uniq_degrees)
@@ -194,138 +216,127 @@ compute_pernode_max_freq <- function(pernode_data) {
 }
 
 
+ordascont_labeller <- function(x) ifelse(x, "ML", "DWLS")
+
 #' Plot per-node correlations
-#'
-#' True correlation shown as a red star nudged left; estimated as point + errorbar.
 #'
 #' @param corr_data Output of compute_pernode_correlations
 #' @param pernode_data Output of extract_pernode_sim_results (used for skeleton label)
-#' @param num_timepts_val Number of timepoints to filter to
-#' @param ordascont_val Logical; which ordascont condition to show
+#' @param centrality_type String used in the plot title (e.g. "betweenness")
 #'
 plot_pernode_correlations <- function(corr_data,
                                       pernode_data,
-                                      num_timepts_val,
-                                      ordascont_val = FALSE) {
+                                      centrality_type) {
 
-    if (pernode_data$skeleton == "bringmann_2017_dataset1") {
-        plt_title <- "Bringmann's (2016) 6-Node System"
-    } else if (pernode_data$skeleton == "bringmann_2017_dataset2") {
-        plt_title <- "Bringmann's (2016) 10-Node System"
-    } else if (pernode_data$skeleton == "scale_free_seeded") {
-        plt_title <- "Scale Free Network"
-    } else {
+    skeleton_label <- switch(pernode_data$skeleton,
+        bringmann_2017_dataset1 = "Bringmann's (2016) 6-Node System",
+        bringmann_2017_dataset2 = "Bringmann's (2016) 10-Node System",
+        scale_free_seeded       = "Scale Free Network",
         stop("Invalid skeleton")
-    }
+    )
+    plt_title <- paste0(skeleton_label, " — cor(", tools::toTitleCase(centrality_type), ", Gramian)")
 
-    # Combine true and estimated for the selected condition
     plot_data <- corr_data$est_corr %>%
-        filter(ordascont == ordascont_val, num_timepts == num_timepts_val) %>%
-        left_join(corr_data$true_corr %>%
-                      filter(ordascont == ordascont_val, num_timepts == num_timepts_val),
-                  by = c("num_timepts", "ord_cls", "ordascont", "node"))
-
-    plot_data <- plot_data %>%
-        mutate(ord_cls_lab = convert_ord_label(ord_cls))
+        left_join(corr_data$true_corr, by = c("ordascont", "node"))
 
     ggplot(plot_data, aes(x = factor(node))) +
-        geom_point(aes(y = est_corr_mean)) +
+        geom_point(aes(y = est_corr_mean), alpha = 0.4) +
         geom_errorbar(aes(ymin = est_corr_lo, ymax = est_corr_hi),
-                      linewidth = 0.3, width = 0.3) +
-        geom_point(aes(y = true_corr), shape = 8, color = "red",
-                   position = position_nudge(x = -0.2)) +
+                      linewidth = 0.3, width = 0.3, alpha = 0.4) +
+        geom_point(aes(y = true_corr), shape = 8, color = "red") +
         geom_hline(yintercept = 0, lty = 2, alpha = 0.3) +
         ylim(c(-1, 1)) +
         xlab("Node Index") +
         ylab(latex2exp::TeX("Spearman's $\\rho$")) +
         ggtitle(plt_title) +
-        facet_grid(~ ord_cls_lab) +
+        facet_grid(~ ordascont, labeller = labeller(ordascont = ordascont_labeller)) +
         theme_bw()
 }
 
 
 #' Plot per-node max gramian frequency (degree ordering)
 #'
-#' True count shown as a red star nudged left; estimated as bar + errorbar.
-#'
 #' @param freq_data Output of compute_pernode_max_freq
 #' @param pernode_data Output of extract_pernode_sim_results (used for skeleton label)
-#' @param num_timepts_val Number of timepoints to filter to
-#' @param ordascont_val Logical; which ordascont condition to show
 #'
-plot_pernode_max_freq <- function(freq_data,
-                                  pernode_data,
-                                  num_timepts_val,
-                                  ordascont_val = FALSE) {
+plot_pernode_max_freq <- function(freq_data, pernode_data) {
 
-    if (pernode_data$skeleton == "bringmann_2017_dataset1") {
-        plt_title <- "Bringmann's (2016) 6-Node System"
-    } else if (pernode_data$skeleton == "bringmann_2017_dataset2") {
-        plt_title <- "Bringmann's (2016) 10-Node System"
-    } else if (pernode_data$skeleton == "scale_free_seeded") {
-        plt_title <- "Scale Free Network"
-    } else {
+    skeleton_label <- switch(pernode_data$skeleton,
+        bringmann_2017_dataset1 = "Bringmann's (2016) 6-Node System",
+        bringmann_2017_dataset2 = "Bringmann's (2016) 10-Node System",
+        scale_free_seeded       = "Scale Free Network",
         stop("Invalid skeleton")
-    }
+    )
+    plt_title <- paste0(skeleton_label, " — Degree vs Max Node")
 
     nodes_info <- freq_data$nodes_info
 
-    # Combine true and estimated for the selected condition
     plot_data <- freq_data$est_max %>%
-        filter(ordascont == ordascont_val, num_timepts == num_timepts_val) %>%
-        left_join(freq_data$true_max %>%
-                      filter(ordascont == ordascont_val, num_timepts == num_timepts_val),
-                  by = c("num_timepts", "ord_cls", "ordascont", "node_names"))
-
-    plot_data <- plot_data %>%
-        mutate(ord_cls_lab = convert_ord_label(ord_cls))
+        left_join(freq_data$true_max, by = c("ord_cls", "ordascont", "node_names"))
 
     ggplot(plot_data, aes(x = node_names)) +
         geom_bar(aes(y = n_mean, fill = "Estimated"), stat = "identity",
-                 position = position_nudge(x = 0.15), width = 0.25) +
+                 position = position_nudge(x = 0.15), width = 0.25, alpha = 0.4) +
         geom_errorbar(aes(ymin = n_lo, ymax = n_hi),
                       position = position_nudge(x = 0.15),
-                      linewidth = 0.3, width = 0.15) +
+                      linewidth = 0.3, width = 0.15, alpha = 0.4) +
         geom_bar(aes(y = n, fill = "True"), stat = "identity",
                  position = position_nudge(x = -0.15), width = 0.25) +
-        scale_fill_manual(values = c("Estimated" = "grey40", "True" = "red")) +
+        scale_fill_manual(name = NULL, values = c("Estimated" = "grey40", "True" = "red")) +
         geom_vline(xintercept = which(nodes_info$node_breaks) + 0.5,
-                   lty = 2, alpha = 0.3) +
+                   lty = 2, alpha = 0.8) +
         xlab("Nodes partitioned in increasing value of Degree") +
         ylab("Counts") +
         ggtitle(plt_title) +
-        facet_grid(~ ord_cls_lab) +
+        facet_grid(~ ordascont, labeller = labeller(ordascont = ordascont_labeller)) +
         theme_bw()
 }
 
 
-# --- Example calls (mirrors plot_results.R bottom section) ---
-# NEEDS MANUAL CHECK: update sim_date and sim_folder to match your environment
+# --- Example calls ---
+# NEEDS MANUAL CHECK: update sim_date, sim_folder, ord_cls_filter, num_timepts_filter
 
-# sim_date   <- "20250115_111042"
-# sim_folder <- "/home/bing/Desktop/UNC-CH/projects/controlOrdTS_all/resources/simulations/"
-#
-# bringmann_1_pernode <- extract_pernode_sim_results(paste0(sim_folder, sim_date),
-#                                                    skeleton = "bringmann_2017_dataset1")
-# bringmann_2_pernode <- extract_pernode_sim_results(paste0(sim_folder, sim_date),
-#                                                    skeleton = "bringmann_2017_dataset2")
-# scale_free_pernode  <- extract_pernode_sim_results(paste0(sim_folder, sim_date),
-#                                                    skeleton = "scale_free_seeded")
-#
-# b1_corr <- compute_pernode_correlations(bringmann_1_pernode, centrality_type = "betweenness")
-# plot_pernode_correlations(b1_corr, bringmann_1_pernode, num_timepts_val = 100)
-#
-# b2_corr <- compute_pernode_correlations(bringmann_2_pernode, centrality_type = "betweenness")
-# plot_pernode_correlations(b2_corr, bringmann_2_pernode, num_timepts_val = 100)
-#
-# sf_corr <- compute_pernode_correlations(scale_free_pernode, centrality_type = "betweenness")
-# plot_pernode_correlations(sf_corr, scale_free_pernode, num_timepts_val = 100)
-#
-# b1_freq <- compute_pernode_max_freq(bringmann_1_pernode)
-# plot_pernode_max_freq(b1_freq, bringmann_1_pernode, num_timepts_val = 100)
-#
-# b2_freq <- compute_pernode_max_freq(bringmann_2_pernode)
-# plot_pernode_max_freq(b2_freq, bringmann_2_pernode, num_timepts_val = 100)
-#
-# sf_freq <- compute_pernode_max_freq(scale_free_pernode)
-# plot_pernode_max_freq(sf_freq, scale_free_pernode, num_timepts_val = 100)
+sim_date   <- "20250115_111042"
+sim_folder <- "/Users/bingcai/Desktop/UNC-CH/Projects/controlOrdTS-main/resources/simulations/May252026_RnR/"
+sim_dir    <- paste0(sim_folder, sim_date)
+
+extract_b1 <- function(centrality) {
+    extract_pernode_sim_results(sim_dir,
+                                skeleton           = "bringmann_2017_dataset1",
+                                ord_cls_filter     = "ord5",
+                                num_timepts_filter = 100,
+                                centrality_filter  = centrality)
+}
+extract_b2 <- function(centrality) {
+    extract_pernode_sim_results(sim_dir,
+                                skeleton           = "bringmann_2017_dataset2",
+                                ord_cls_filter     = "ord5",
+                                num_timepts_filter = 100,
+                                centrality_filter  = centrality)
+}
+
+b1_degree  <- extract_b1("degree")
+b1_between <- extract_b1("betweenness")
+b1_close   <- extract_b1("closeness")
+
+b2_degree  <- extract_b2("degree")
+b2_between <- extract_b2("betweenness")
+b2_close   <- extract_b2("closeness")
+
+b1_degree_freq  <- compute_pernode_max_freq(b1_degree)
+plot_pernode_max_freq(b1_degree_freq, b1_degree)
+
+b1_between_corr <- compute_pernode_correlations(b1_between, centrality_type = "betweenness")
+plot_pernode_correlations(b1_between_corr, b1_between, centrality_type = "betweenness")
+
+b1_close_corr <- compute_pernode_correlations(b1_close, centrality_type = "closeness")
+plot_pernode_correlations(b1_close_corr, b1_close, centrality_type = "closeness")
+
+b2_degree_freq  <- compute_pernode_max_freq(b2_degree)
+plot_pernode_max_freq(b2_degree_freq, b2_degree)
+
+b2_between_corr <- compute_pernode_correlations(b2_between, centrality_type = "betweenness")
+plot_pernode_correlations(b2_between_corr, b2_between, centrality_type = "betweenness")
+
+b2_close_corr <- compute_pernode_correlations(b2_close, centrality_type = "closeness")
+plot_pernode_correlations(b2_close_corr, b2_close, centrality_type = "closeness")
