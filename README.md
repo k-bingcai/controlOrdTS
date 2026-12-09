@@ -15,46 +15,14 @@ Most of these local-specific packages are for the analysis of empirical data onl
 
 #### Simulation Studies 
 
-Three sets of simulation studies were conducted (as listed below). For full details, please see the accompanying manuscript. 
-1. Comparing Graph-Theoretic Metrics and Controllability
-2. Comparing Continuous vs Ordinal Estimators of Controllability
-3. Estimating Controllability in Pre-Post Designs
-
-##### Study 1 
-
-In this study, we compared and contrasted graph-theoretic metrics with the controllability gramian in the absence of estimation error. 
-
-This study was run on a local machine. The main code for this is in 
-```
-inst/
-├── simulation_I/
-│   ├── simulate_I.R
-```
-This script relies on R functions that can be found in 
-```
-R/
-├── simulate_skeleton.R
-```
-Functions in this file can also be used to generate network structures mentioned in the manuscript. As an example, to generate an adjancency matrix for the 6-node system (i.e. structure II), we can run
-```
-> bringmann_2017_dataset1()
-         [,1]        [,2]      [,3]        [,4]      [,5]      [,6]
-[1,] 0.4528318  0.15177829 0.0000000  0.00000000 0.0000000 0.3990301
-[2,] 0.0000000  0.17090461 0.2018814 -0.27680020 0.0000000 0.0000000
-[3,] 0.3111091  0.01945574 0.3155191 -0.06154503 0.0000000 1.0307974
-[4,] 0.0000000 -0.14663408 0.0000000  0.39724914 0.2248017 0.0000000
-[5,] 0.0000000  0.00000000 0.0000000  0.09109522 0.7060754 0.0000000
-[6,] 0.0000000  0.50783069 0.0000000  0.00000000 0.0000000 0.3359018
-```
-to obtain a random sparse adjacency matrix that corresponds to the network structure. Other network structures can be similarly obtained using these functions:
-- `two_broken_chains`
-- `bringmann_2017_dataset2`
-- `scale_free_seeded`
+Two sets of simulation studies were conducted (as listed below). For full details, please see the accompanying manuscript. 
+1. Comparing Continuous vs Ordinal Estimators of Controllability
+2. Estimating Controllability in Pre-Post Designs
 
 
-##### Study 2
+##### Study 1
 
-In the second study, we compared two estimators using the block-toeplitz SEM approach to estimating VAR models. The two estimators in question are the ML and DWLS estimators. We were specifically interested in comparing their performance when the variables are measured on an ordinal scale. 
+In the first study, we compared two estimators using the block-toeplitz SEM approach to estimating VAR models. The two estimators in question are the ML and DWLS estimators. We were specifically interested in comparing their performance when the variables are measured on an ordinal scale. 
 
 This study was run on a HPC. The main scripts used are the following:
 ```
@@ -144,9 +112,9 @@ $Psi
 [6,]  0.380892636  0.32734816 -0.055331527  0.29723255 -0.11421251  0.87540570
 ```
 
-##### Study 3 
+##### Study 2 
 
-In study 3, we consider the quality of estimation in a pre-post design. 
+In study 2, we consider the quality of estimation in a pre-post design. 
 
 This study was run on a HPC. The main scripts used are the following:
 ```
